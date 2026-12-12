@@ -165,12 +165,10 @@ resizeJob = None
 def updateContentSize(event=None):
     global resizeJob
 
-    if resizeJob is not None:
-        contentCanvas.after_cancel(resizeJob)
-
-    resizeJob = contentCanvas.after_idle(
-        applyContentSize
-    )
+    if resizeJob is None:
+        resizeJob = contentCanvas.after_idle(
+            applyContentSize
+        )
 
 
 def applyContentSize():
@@ -222,22 +220,84 @@ contentCanvas.bind(
 
 # Mouse wheel scrolling
 def scrollContent(event):
-    widget = event.widget
+    widget = root.winfo_containing(
+        event.x_root,
+        event.y_root
+    )
 
-    if isinstance(widget, (ttk.Treeview, ttk.Combobox, tk.Text)):
+    if widget is None or event.delta == 0:
         return
 
-    if str(widget).startswith(str(contentContainer)):
-        contentCanvas.yview_scroll(
-            int(-event.delta / 120),
-            "units"
+    # Check whether the pointer is inside the content area
+    currentWidget = widget
+
+    while currentWidget is not None:
+        if currentWidget == contentContainer:
+            break
+
+        currentWidget = getattr(
+            currentWidget,
+            "master",
+            None
         )
 
-root.bind_all(
+    if currentWidget is None:
+        return
+
+    direction = -1 if event.delta > 0 else 1
+    steps = max(1, abs(int(event.delta / 120)))
+
+    # Scroll tables and text areas when possible
+    if isinstance(widget, (ttk.Treeview, tk.Text)):
+        first, last = widget.yview()
+
+        canScrollUp = direction < 0 and first > 0
+        canScrollDown = direction > 0 and last < 1
+
+        if canScrollUp or canScrollDown:
+            widget.yview_scroll(
+                direction * steps,
+                "units"
+            )
+            return "break"
+
+    # Otherwise, scroll the main page
+    contentCanvas.yview_scroll(
+        direction * steps,
+        "units"
+    )
+
+    return "break"
+
+
+# Process scrolling before standard widget bindings
+def configureMouseWheel(widget):
+    tags = widget.bindtags()
+
+    if "ContentMouseWheel" not in tags:
+        widget.bindtags(
+            ("ContentMouseWheel",) + tags
+        )
+
+    for child in widget.winfo_children():
+        configureMouseWheel(child)
+
+
+root.bind_class(
+    "ContentMouseWheel",
     "<MouseWheel>",
     scrollContent
 )
 
+# Reset scrolling after page navigation
+def resetContentScroll():
+    contentFrame.update_idletasks()
+    updateContentSize()
+
+    configureMouseWheel(contentContainer)
+
+    contentCanvas.yview_moveto(0)
+    contentCanvas.xview_moveto(0)
 
 
 # Clear current page
@@ -248,7 +308,9 @@ def clearContent():
     contentCanvas.yview_moveto(0)
     contentCanvas.xview_moveto(0)
 
-    updateContentSize()
+    contentCanvas.after_idle(
+        resetContentScroll
+    )
 
 
 
