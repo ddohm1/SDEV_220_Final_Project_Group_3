@@ -19,6 +19,26 @@ class Material:
     def display_inventory(self):
         print(f"{self.name}: {self.quantity} units available")
 
+#optional edited Painting Job Class definition (makes painters a list of employee objects and adds in customer ID)
+class PaintingJob:
+    def __init__(self, job_id, project_name, painterList, start_date, completion_date, customerID= None):
+        self.job_id = job_id
+        self.customerID = customerID
+        self.project_name = project_name
+        self.painterList = list(painterList)
+        self.start_date = start_date
+        self.completion_date = completion_date
+
+    def display_job(self):
+        print(f"\nJob ID: {self.job_id}")
+        print(f"Customer ID: {self.customerID}")
+        print(f"Project: {self.project_name}")
+        for painter in self.painterList:
+            print(f"Painter: {painter.firstName} {painter.lastName}")
+        print(f"Start Date: {self.start_date}")
+        print(f"Completion Date: {self.completion_date}")
+
+
 #Customer Class definition
 class Customer():
     def __init__(self, customerID, firstName, lastName, phoneNum, email, address):
@@ -28,6 +48,20 @@ class Customer():
         self.phoneNum = phoneNum
         self.email = email
         self.address = address
+        self.jobList = []
+
+    def addJob(self, job):
+        if job not in self.jobList:
+            job.customerID = self.customerID
+            self.jobList.append(job)
+
+    def displayJobHistory(self):
+        if not self.jobList:
+            print("No job history found.")
+        else:
+            for job in self.jobList:
+                job.display_job()
+
 
 # Invoice Class definition
 class Invoice:
@@ -177,6 +211,8 @@ def searchForCustomer(firstNameInput, lastNameInput, customerList):
             print("Phone Number: ", customer.phoneNum)
             print("Email Address: ", customer.email)
             print("Address: ", customer.address)
+            print("\nJob History:")
+            customer.displayJobHistory()
             return customer
     print("Not found!")
     blankCustomer = Customer(0, "", "", "", "","",)
