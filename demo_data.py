@@ -94,43 +94,67 @@ def loadDemoData(system, scheduledJobs, jobModule):
         ).isoformat()
 
     # Scheduled jobs
+    customerByID = {
+        customer.customerID: customer
+        for customer in customers
+    }
+
+    employeeByName = {
+        f"{employee.firstName} {employee.lastName}": employee
+        for employee in employees
+    }
+
     jobs = [
-        jobModule.PaintingJob(
+        system.PaintingJob(
             101,
             "Living Room Painting",
-            "John Smith",
+            [employeeByName["John Smith"]],
             jobDate(-9),
-            jobDate(-5)
+            jobDate(-5),
+            1000
         ),
-        jobModule.PaintingJob(
+
+        system.PaintingJob(
             102,
             "Exterior House Painting",
-            "Mike Brown",
+            [employeeByName["Mike Brown"]],
             jobDate(-7),
-            jobDate(-2)
+            jobDate(-2),
+            1001
         ),
-        jobModule.PaintingJob(
+
+        system.PaintingJob(
             103,
             "Bedroom Painting",
-            "David Miller",
+            [employeeByName["David Miller"]],
             jobDate(-1),
-            jobDate(3)
+            jobDate(3),
+            1002
         ),
-        jobModule.PaintingJob(
+
+        system.PaintingJob(
             104,
             "Kitchen Painting",
-            "John Smith",
+            [employeeByName["John Smith"]],
             jobDate(5),
-            jobDate(8)
+            jobDate(8),
+            1000
         ),
-        jobModule.PaintingJob(
+
+        system.PaintingJob(
             105,
             "Office Painting",
-            "Mike Brown",
+            [employeeByName["Mike Brown"]],
             jobDate(10),
-            jobDate(14)
+            jobDate(14),
+            1001
         )
     ]
+
+    # Link scheduled jobs to customer history
+    for job in jobs:
+        customer = customerByID[job.customerID]
+        customer.addJob(job)
 
     # Materials required for Sarah's estimate
     sarahMaterials = [

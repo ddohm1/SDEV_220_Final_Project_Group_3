@@ -45,6 +45,57 @@ estimateEmployees = []
 # Estimates created through the GUI
 createdEstimates = system.estimateList
 
+# Preserve unfinished forms during page navigation
+pageStates = {}
+currentPageStateSaver = None
+
+
+def registerPageStateSaver(saveFunction):
+    global currentPageStateSaver
+    currentPageStateSaver = saveFunction
+
+
+def saveCurrentPageState():
+    global currentPageStateSaver
+
+    if currentPageStateSaver is not None:
+        currentPageStateSaver()
+        currentPageStateSaver = None
+
+
+def restoreEntryValue(entry, value):
+    entry.delete(0, tk.END)
+    entry.insert(0, str(value))
+
+# Customer job history helper functions
+
+def getJobPainterNames(job):
+    if hasattr(job, "painterList"):
+        return ", ".join(
+            f"{employee.firstName} {employee.lastName}"
+            for employee in job.painterList
+        ) or "Not assigned"
+
+    return getattr(job, "painter", "Not assigned")
+
+
+def getJobCustomerName(job):
+    customerID = getattr(job, "customerID", None)
+
+    for customer in system.customerList:
+        if customer.customerID == customerID:
+            return f"{customer.firstName} {customer.lastName}"
+
+    return "Not assigned"
+
+
+def getCustomerJobs(customerID):
+    for customer in system.customerList:
+        if customer.customerID == customerID:
+            return list(getattr(customer, "jobList", []))
+
+    return []
+
 # Main application window
 root = tk.Tk()
 root.title("ABC Painting Contractors System")
@@ -228,7 +279,6 @@ def scrollContent(event):
     if widget is None or event.delta == 0:
         return
 
-    # Check whether the pointer is inside the content area
     currentWidget = widget
 
     while currentWidget is not None:
@@ -247,7 +297,7 @@ def scrollContent(event):
     direction = -1 if event.delta > 0 else 1
     steps = max(1, abs(int(event.delta / 120)))
 
-    # Scroll tables and text areas when possible
+    # Scroll tables and text areas independently
     if isinstance(widget, (ttk.Treeview, tk.Text)):
         first, last = widget.yview()
 
@@ -259,9 +309,11 @@ def scrollContent(event):
                 direction * steps,
                 "units"
             )
+
             return "break"
 
-    # Otherwise, scroll the main page
+    # Scroll the main page instead of changing
+    # closed dropdown values
     contentCanvas.yview_scroll(
         direction * steps,
         "units"
@@ -269,6 +321,55 @@ def scrollContent(event):
 
     return "break"
 
+# Return focus to the page after selecting a dropdown value
+def restorePageFocus(event):
+    contentCanvas.after_idle(contentCanvas.focus_set)
+
+def onReportTabChanged(event):
+    def refreshTabContent():
+        contentFrame.update_idletasks()
+
+        configureMouseWheel(contentContainer)
+        updateContentSize()
+
+        contentCanvas.yview_moveto(0)
+        contentCanvas.xview_moveto(0)
+
+        contentCanvas.focus_set()
+
+    contentCanvas.after_idle(refreshTabContent)
+
+def scrollDropdownKeyboard(event):
+    key = event.keysym
+
+    if key == "Up":
+        contentCanvas.yview_scroll(-1, "units")
+
+    elif key == "Down":
+        contentCanvas.yview_scroll(1, "units")
+
+    elif key == "Left":
+        contentCanvas.xview_scroll(-1, "units")
+
+    elif key == "Right":
+        contentCanvas.xview_scroll(1, "units")
+
+    elif key == "Prior":
+        contentCanvas.yview_scroll(-1, "pages")
+
+    elif key == "Next":
+        contentCanvas.yview_scroll(1, "pages")
+
+    elif key == "Home":
+        contentCanvas.yview_moveto(0)
+
+    elif key == "End":
+        contentCanvas.yview_moveto(1)
+
+    else:
+        return
+
+    return "break"
 
 # Process scrolling before standard widget bindings
 def configureMouseWheel(widget):
@@ -279,8 +380,35 @@ def configureMouseWheel(widget):
             ("ContentMouseWheel",) + tags
         )
 
+    if isinstance(widget, ttk.Combobox):
+        widget.bind(
+            "<MouseWheel>",
+            scrollContent
+        )
+
+        if "DropdownKeyboard" not in widget.bindtags():
+            widget.bindtags(
+                ("DropdownKeyboard",) + widget.bindtags()
+            )
+
+            widget.bind(
+                "<<ComboboxSelected>>",
+                restorePageFocus,
+                add="+"
+            )
+
     for child in widget.winfo_children():
         configureMouseWheel(child)
+
+for key in (
+    "Up", "Down", "Left", "Right",
+    "Prior", "Next", "Home", "End"
+):
+    root.bind_class(
+        "DropdownKeyboard",
+        f"<{key}>",
+        scrollDropdownKeyboard
+    )
 
 
 root.bind_class(
@@ -289,19 +417,107 @@ root.bind_class(
     scrollContent
 )
 
+# Keyboard scrolling for application pages
+def scrollContentKeyboard(event):
+    widget = event.widget
+
+    # Preserve normal keyboard navigation
+    # inside interactive controls
+    if isinstance(
+        widget,
+        (
+            tk.Entry,
+            ttk.Entry,
+            ttk.Combobox,
+            ttk.Treeview,
+            tk.Text,
+            tk.Listbox,
+            tk.Spinbox,
+            ttk.Spinbox
+        )
+    ):
+        return
+
+    key = event.keysym
+
+    if key == "Up":
+        contentCanvas.yview_scroll(-1, "units")
+
+    elif key == "Down":
+        contentCanvas.yview_scroll(1, "units")
+
+    elif key == "Left":
+        contentCanvas.xview_scroll(-1, "units")
+
+    elif key == "Right":
+        contentCanvas.xview_scroll(1, "units")
+
+    elif key == "Prior":
+        contentCanvas.yview_scroll(-1, "pages")
+
+    elif key == "Next":
+        contentCanvas.yview_scroll(1, "pages")
+
+    elif key == "Home":
+        contentCanvas.yview_moveto(0)
+
+    elif key == "End":
+        contentCanvas.yview_moveto(1)
+
+    else:
+        return
+
+    return "break"
+
+
+for key in (
+    "Up",
+    "Down",
+    "Left",
+    "Right",
+    "Prior",
+    "Next",
+    "Home",
+    "End"
+):
+    root.bind(
+        f"<{key}>",
+        scrollContentKeyboard,
+        add="+"
+    )
+
+
+def focusContentCanvas(event):
+    contentCanvas.focus_set()
+
+
+contentCanvas.bind(
+    "<Button-1>",
+    focusContentCanvas,
+    add="+"
+)
+
+contentFrame.bind(
+    "<Button-1>",
+    focusContentCanvas,
+    add="+"
+)
+
 # Reset scrolling after page navigation
 def resetContentScroll():
     contentFrame.update_idletasks()
     updateContentSize()
-
     configureMouseWheel(contentContainer)
 
     contentCanvas.yview_moveto(0)
     contentCanvas.xview_moveto(0)
 
+    contentCanvas.focus_set()
 
 # Clear current page
 def clearContent():
+    saveCurrentPageState()
+
     for widget in contentFrame.winfo_children():
         widget.destroy()
 
@@ -765,6 +981,8 @@ def showCustomers():
         for item in customerTable.selection():
             customerTable.selection_remove(item)
 
+        refreshCustomerJobHistory()
+
     # Add new customer
     def saveCustomer():
         try:
@@ -1080,6 +1298,204 @@ def showCustomers():
         pady=5
     )
 
+    # Customer job history
+    historyFrame = ttk.LabelFrame(
+        contentFrame,
+        text="Customer Job History",
+        padding=10
+    )
+
+    historyFrame.pack(
+        fill="both",
+        expand=True,
+        padx=20,
+        pady=10
+    )
+
+    historyFrame.columnconfigure(0, weight=1)
+    historyFrame.rowconfigure(1, weight=1)
+
+    historyLabel = ttk.Label(
+        historyFrame,
+        text="Select a customer to view job history.",
+        font=("Arial", 11, "bold")
+    )
+
+    historyLabel.grid(
+        row=0,
+        column=0,
+        columnspan=2,
+        sticky="w",
+        pady=(0, 10)
+    )
+
+    historyColumns = (
+        "Job ID",
+        "Project Name",
+        "Painters",
+        "Start Date",
+        "Completion Date",
+        "Status"
+    )
+
+    historyTable = ttk.Treeview(
+        historyFrame,
+        columns=historyColumns,
+        show="headings",
+        height=6
+    )
+
+    historyWidths = {
+        "Job ID": 65,
+        "Project Name": 160,
+        "Painters": 150,
+        "Start Date": 100,
+        "Completion Date": 120,
+        "Status": 100
+    }
+
+    for column in historyColumns:
+        historyTable.heading(
+            column,
+            text=column
+        )
+
+        historyTable.column(
+            column,
+            width=historyWidths[column],
+            minwidth=60,
+            stretch=False,
+            anchor="center"
+        )
+
+    historyVerticalScrollbar = ttk.Scrollbar(
+        historyFrame,
+        orient="vertical",
+        command=historyTable.yview
+    )
+
+    historyHorizontalScrollbar = ttk.Scrollbar(
+        historyFrame,
+        orient="horizontal",
+        command=historyTable.xview
+    )
+
+    historyTable.configure(
+        yscrollcommand=historyVerticalScrollbar.set,
+        xscrollcommand=historyHorizontalScrollbar.set
+    )
+
+    historyTable.grid(
+        row=1,
+        column=0,
+        sticky="nsew"
+    )
+
+    historyVerticalScrollbar.grid(
+        row=1,
+        column=1,
+        sticky="ns"
+    )
+
+    historyHorizontalScrollbar.grid(
+        row=2,
+        column=0,
+        sticky="ew"
+    )
+
+    historyCountLabel = ttk.Label(
+        historyFrame,
+        text="Total Jobs: 0"
+    )
+
+    historyCountLabel.grid(
+        row=3,
+        column=0,
+        sticky="w",
+        pady=5
+    )
+
+    # Job status colors
+    historyTable.tag_configure(
+        "Completed",
+        background="#E3F3E9",
+        foreground="#27845B"
+    )
+
+    historyTable.tag_configure(
+        "Upcoming",
+        background="#E4EFFA",
+        foreground="#376DA3"
+    )
+
+    historyTable.tag_configure(
+        "In Progress",
+        background="#FFF1D6",
+        foreground="#B7791F"
+    )
+
+    # Refresh customer job history
+    def refreshCustomerJobHistory(customer=None):
+
+        for item in historyTable.get_children():
+            historyTable.delete(item)
+
+        if customer is None:
+            historyLabel.config(
+                text="Select a customer to view job history."
+            )
+
+            historyCountLabel.config(
+                text="Total Jobs: 0"
+            )
+
+            updateContentSize()
+            return
+
+        jobs = getCustomerJobs(
+            customer.customerID
+        )
+
+        customerName = (
+            f"{customer.firstName} "
+            f"{customer.lastName}"
+        )
+
+        historyLabel.config(
+            text=f"Job History: {customerName}"
+        )
+
+        for job in jobs:
+
+            status = reports.getJobStatus(
+                job,
+                date.today()
+            )
+
+            historyTable.insert(
+                "",
+                "end",
+                values=(
+                    job.job_id,
+                    job.project_name,
+                    getJobPainterNames(job),
+                    job.start_date,
+                    job.completion_date,
+                    status
+                ),
+                tags=(status,)
+            )
+
+        historyCountLabel.config(
+            text=(
+                f"Total Jobs: {len(jobs)}"
+                if jobs
+                else "Total Jobs: 0 - No jobs found."
+            )
+        )
+
+        updateContentSize()
+
     # Refresh customer records
     def refreshTable(customers=None):
         if customers is None:
@@ -1155,12 +1571,100 @@ def showCustomers():
         updateButton.config(state="normal")
         addButton.config(state="disabled")
 
+        refreshCustomerJobHistory(
+            selectedCustomer
+        )
+
+    # Save unfinished customer form
+    def saveCustomerPageState():
+        pageStates["customers"] = {
+            "fields": {
+                field: entry.get()
+                for field, entry in entries.items()
+            },
+            "searchFirstName": searchFirstName.get(),
+            "searchLastName": searchLastName.get(),
+            "selectedCustomerID": (
+                selectedCustomer.customerID
+                if selectedCustomer is not None
+                else None
+            )
+        }
+
+    # Restore unfinished customer form
+    def restoreCustomerPageState():
+        nonlocal selectedCustomer
+
+        state = pageStates.get("customers")
+
+        if state is None:
+            return
+
+        restoreEntryValue(
+            searchFirstName,
+            state.get("searchFirstName", "")
+        )
+
+        restoreEntryValue(
+            searchLastName,
+            state.get("searchLastName", "")
+        )
+
+        customerID = state.get("selectedCustomerID")
+
+        selectedCustomer = next(
+            (
+                customer
+                for customer in system.customerList
+                if customer.customerID == customerID
+            ),
+            None
+        )
+
+        if customerID is not None and selectedCustomer is None:
+            clearForm()
+            return
+
+        if selectedCustomer is not None:
+            selectedLabel.config(
+                text=(
+                    f"Editing Customer ID: "
+                    f"{selectedCustomer.customerID}"
+                )
+            )
+
+            updateButton.config(state="normal")
+            addButton.config(state="disabled")
+
+        else:
+            selectedLabel.config(
+                text="No customer selected"
+            )
+
+            updateButton.config(state="disabled")
+            addButton.config(state="normal")
+
+        for field, value in state.get("fields", {}).items():
+            if field in entries:
+                restoreEntryValue(entries[field], value)
+
     customerTable.bind(
         "<<TreeviewSelect>>",
         selectCustomer
     )
 
     refreshTable()
+
+    restoreCustomerPageState()
+
+    refreshCustomerJobHistory(
+        selectedCustomer
+    )
+
+    registerPageStateSaver(
+        saveCustomerPageState
+    )
+
     updateContentSize()
 
 
@@ -1203,8 +1707,7 @@ def showInvoices():
     )
     customerBox.grid(row=0, column=1, padx=10, pady=5)
 
-    if customerOptions:
-        customerBox.current(0)
+    customerBox.set("")
 
     # Project cost
     ttk.Label(
@@ -1239,6 +1742,20 @@ def showInvoices():
         textvariable=totalResult,
         font=("Arial", 12, "bold")
     ).grid(row=4, column=1, pady=5)
+
+    # Reset invoice calculation results
+    def resetInvoiceResults(event=None):
+        taxResult.set("Sales Tax: $0.00")
+        totalResult.set("Total: $0.00")
+
+    # Clear unfinished invoice form
+    def clearInvoiceForm():
+        customerBox.set("")
+        costEntry.delete(0, tk.END)
+
+        restoreEntryValue(taxEntry, "7")
+
+        resetInvoiceResults()
 
     # Calculate sales tax
     def calculateTax():
@@ -1291,11 +1808,7 @@ def showInvoices():
             )
 
             clearFilters()
-
-            costEntry.delete(0, tk.END)
-
-            taxResult.set("Sales Tax: $0.00")
-            totalResult.set("Total: $0.00")
+            clearInvoiceForm()
 
         except (ValueError, InvalidOperation) as error:
             messagebox.showerror("Error", str(error))
@@ -1315,6 +1828,22 @@ def showInvoices():
         text="Generate Invoice",
         command=createInvoice
     ).pack(side="left", padx=5)
+
+    ttk.Button(
+        buttonFrame,
+        text="Clear Form",
+        command=clearInvoiceForm
+    ).pack(side="left", padx=5)
+
+    costEntry.bind(
+        "<KeyRelease>",
+        resetInvoiceResults
+    )
+
+    taxEntry.bind(
+        "<KeyRelease>",
+        resetInvoiceResults
+    )
 
     # Invoice table
     tableFrame = ttk.LabelFrame(
@@ -1578,7 +2107,7 @@ def showInvoices():
         width=15
     )
     statusBox.pack(side="left", padx=5)
-    statusBox.current(0)
+    statusBox.set("")
 
     # Update payment status
     def updateStatus():
@@ -1596,6 +2125,11 @@ def showInvoices():
                 invoiceTable.item(selected[0])["values"][0]
             )
 
+            if not statusBox.get():
+                raise ValueError(
+                    "Please select a payment status."
+                )
+
             system.recordPaymentStatus(
                 invoiceID,
                 statusBox.get()
@@ -1607,6 +2141,7 @@ def showInvoices():
             )
 
             refreshInvoiceTable()
+            statusBox.set("")
 
         except ValueError as error:
             messagebox.showerror("Error", str(error))
@@ -1718,8 +2253,129 @@ def showInvoices():
         command=saveInvoice
     ).pack(side="left", padx=5)
 
+    updateContentSize()
 
+    # Save unfinished invoice forms
+    def saveInvoicePageState():
+        selected = invoiceTable.selection()
+        selectedInvoiceID = None
 
+        if selected:
+            selectedInvoiceID = int(
+                invoiceTable.item(
+                    selected[0]
+                )["values"][0]
+            )
+
+        pageStates["invoices"] = {
+            "customerID": (
+                customerBox.get().split(" - ", 1)[0]
+            ),
+
+            "cost": costEntry.get(),
+            "tax": taxEntry.get(),
+
+            "taxResult": taxResult.get(),
+            "totalResult": totalResult.get(),
+
+            "search": searchVar.get(),
+            "filterStatus": filterVar.get(),
+
+            "paymentStatus": statusBox.get(),
+            "selectedInvoiceID": selectedInvoiceID
+        }
+
+    # Restore unfinished invoice forms
+    def restoreInvoicePageState():
+        state = pageStates.get("invoices")
+
+        if state is None:
+            return
+
+        # Restore customer by ID
+        customerID = state.get("customerID", "")
+
+        for option in customerOptions:
+            if option.split(" - ", 1)[0] == customerID:
+                customerBox.set(option)
+                break
+
+        # Restore invoice fields
+        restoreEntryValue(
+            costEntry,
+            state.get("cost", "")
+        )
+
+        restoreEntryValue(
+            taxEntry,
+            state.get("tax", "7")
+        )
+
+        # Restore calculation results
+        taxResult.set(
+            state.get(
+                "taxResult",
+                "Sales Tax: $0.00"
+            )
+        )
+
+        totalResult.set(
+            state.get(
+                "totalResult",
+                "Total: $0.00"
+            )
+        )
+
+        # Restore search and filters
+        searchVar.set(
+            state.get("search", "")
+        )
+
+        savedFilter = state.get(
+            "filterStatus",
+            "All Statuses"
+        )
+
+        if savedFilter in filterBox["values"]:
+            filterVar.set(savedFilter)
+
+        refreshInvoiceTable()
+
+        # Restore selected invoice by ID
+        selectedInvoiceID = state.get(
+            "selectedInvoiceID"
+        )
+
+        if selectedInvoiceID is not None:
+            for item in invoiceTable.get_children():
+                values = invoiceTable.item(
+                    item
+                )["values"]
+
+                if int(values[0]) == selectedInvoiceID:
+                    invoiceTable.selection_set(item)
+                    invoiceTable.focus(item)
+                    invoiceTable.see(item)
+                    break
+
+        # Restore unfinished payment status
+        savedStatus = state.get(
+            "paymentStatus", ""
+        )
+
+        if (
+            invoiceTable.selection()
+            and savedStatus in statusBox["values"]
+        ):
+            statusBox.set(savedStatus)
+
+    restoreInvoicePageState()
+
+    registerPageStateSaver(
+        saveInvoicePageState
+    )
+
+    updateContentSize()
 
 # Estimate Management page
 def showEstimates():
@@ -2448,6 +3104,24 @@ def showEstimates():
                 )
             )
 
+    # Clear the current estimate form
+    def clearEstimateForm():
+        customerBox.set("")
+        employeeBox.set("")
+        materialBox.set("")
+
+        estimateEmployees.clear()
+        selectedMaterials.clear()
+
+        quantityEntry.delete(0, tk.END)
+        hoursEntry.delete(0, tk.END)
+
+        restoreEntryValue(taxEntry, "7")
+
+        refreshEmployees()
+        refreshMaterials()
+        resetResults()
+
     def createEstimate():
         try:
             estimate = buildEstimate()
@@ -2468,7 +3142,7 @@ def showEstimates():
                 f"Estimate {estimate.estimateID} "
                 "created successfully."
             )
-
+            clearEstimateForm()
         except (
             ValueError, InvalidOperation,
             TypeError, OverflowError
@@ -2535,19 +3209,168 @@ def showEstimates():
         padx=5, pady=15
     )
 
+    ttk.Button(
+        costFrame,
+        text="Clear Estimate",
+        command=clearEstimateForm
+    ).grid(
+        row=7, column=2,
+        padx=5, pady=15
+    )
+
     hoursEntry.bind("<KeyRelease>", resetResults)
     taxEntry.bind("<KeyRelease>", resetResults)
     customerBox.bind(
         "<<ComboboxSelected>>", resetResults
     )
 
+    # Save unfinished estimate form
+    def saveEstimatePageState():
+        pageStates["estimates"] = {
+            "customer": customerBox.get(),
+
+            "employeeFields": {
+                field: entry.get()
+                for field, entry in entries.items()
+            },
+
+            "employee": employeeBox.get(),
+
+            "assignedEmployeeIDs": [
+                employee.employeeID
+                for employee in estimateEmployees
+            ],
+
+            "material": materialBox.get(),
+
+            "selectedMaterials": [
+                (material.name, material.quantity, material.cost)
+                for material in selectedMaterials
+            ],
+
+            "quantity": quantityEntry.get(),
+            "hours": hoursEntry.get(),
+            "tax": taxEntry.get(),
+
+            "results": {
+                name: variable.get()
+                for name, variable in results.items()
+            }
+        }
+
+    # Restore unfinished estimate form
+    def restoreEstimatePageState():
+        state = pageStates.get("estimates")
+
+        if state is None:
+            return
+
+        # Restore customer by ID
+        customerID = state.get(
+            "customer", ""
+        ).split(" - ", 1)[0]
+
+        for option in customers:
+            if option.split(" - ", 1)[0] == customerID:
+                customerBox.set(option)
+                break
+
+        # Restore employee registration fields
+        for field, value in state.get(
+            "employeeFields", {}
+        ).items():
+            if field in entries:
+                restoreEntryValue(entries[field], value)
+
+        # Restore employee dropdown
+        employeeID = state.get(
+            "employee", ""
+        ).split(" - ", 1)[0]
+
+        for option in employeeBox["values"]:
+            if option.split(" - ", 1)[0] == employeeID:
+                employeeBox.set(option)
+                break
+
+        # Restore assigned employees
+        savedEmployeeIDs = state.get(
+            "assignedEmployeeIDs", []
+        )
+
+        estimateEmployees[:] = [
+            employee
+            for employeeID in savedEmployeeIDs
+            for employee in system.employeeList
+            if employee.employeeID == employeeID
+        ]
+
+        # Restore material dropdown
+        savedMaterial = state.get("material", "")
+
+        if savedMaterial in materials:
+            materialBox.set(savedMaterial)
+
+        # Restore required materials
+        selectedMaterials[:] = [
+            system.Material(name, quantity, cost)
+            for name, quantity, cost in state.get(
+                "selectedMaterials", []
+            )
+        ]
+
+        # Restore calculation fields
+        restoreEntryValue(
+            quantityEntry,
+            state.get("quantity", "")
+        )
+
+        restoreEntryValue(
+            hoursEntry,
+            state.get("hours", "")
+        )
+
+        restoreEntryValue(
+            taxEntry,
+            state.get("tax", "7")
+        )
+
+        # Refresh restored tables
+        refreshEmployees()
+        refreshMaterials()
+
+        # Recalculate previously calculated results
+        savedResults = state.get("results", {})
+
+        if (
+            savedResults
+            and savedResults.get("Total Project Cost")
+            != "Not calculated"
+        ):
+            try:
+                estimate = buildEstimate()
+                displayCosts(estimate)
+
+            except (
+                ValueError,
+                InvalidOperation,
+                TypeError,
+                OverflowError
+            ):
+                resetResults()
+
     refreshEmployeeOptions()
     refreshEmployees()
     refreshMaterials()
     refreshEstimates()
 
-    updateContentSize()
+    restoreEstimatePageState()
 
+    registerPageStateSaver(
+        saveEstimatePageState
+    )
+
+
+    updateContentSize()
 
 
 # Placeholder for other pages
@@ -2571,6 +3394,7 @@ def showPage(pageName):
 
 
 # Job Scheduling page
+
 def showJobs():
     clearContent()
 
@@ -2587,42 +3411,23 @@ def showJobs():
     )
 
     formFrame.pack(fill="x", padx=20, pady=10)
+    formFrame.columnconfigure(1, weight=1)
 
-    fields = [
-        "Job ID:",
-        "Project Name:",
-        "Painter:",
-        "Start Date (YYYY-MM-DD):",
-        "Completion Date (YYYY-MM-DD):"
-    ]
+    assignedPainters = []
 
-    entries = {}
+    # Available customers
+    customerMap = {
+        f"{customer.customerID} - "
+        f"{customer.firstName} {customer.lastName}": customer
+        for customer in system.customerList
+    }
 
-    for row, field in enumerate(fields):
-        ttk.Label(
-            formFrame,
-            text=field
-        ).grid(
-            row=row,
-            column=0,
-            sticky="w",
-            padx=5,
-            pady=6
-        )
-
-        entry = ttk.Entry(formFrame, width=35)
-
-        entry.grid(
-            row=row,
-            column=1,
-            sticky="ew",
-            padx=5,
-            pady=6
-        )
-
-        entries[field] = entry
-
-        formFrame.columnconfigure(1, weight=1)
+    # Available employees
+    employeeMap = {
+        f"{employee.employeeID} - "
+        f"{employee.firstName} {employee.lastName}": employee
+        for employee in system.employeeList
+    }
 
     def nextJobID():
         return max(
@@ -2630,12 +3435,251 @@ def showJobs():
             default=100
         ) + 1
 
-    entries["Job ID:"].insert(
-        0, str(nextJobID())
+    # Job ID
+    ttk.Label(
+        formFrame,
+        text="Job ID:"
+    ).grid(row=0, column=0, sticky="w", padx=5, pady=6)
+
+    jobIDEntry = ttk.Entry(formFrame, width=35)
+
+    jobIDEntry.grid(
+        row=0, column=1, sticky="ew", padx=5, pady=6
     )
 
-    entries["Start Date (YYYY-MM-DD):"].insert(
-        0, date.today().isoformat()
+    jobIDEntry.insert(0, str(nextJobID()))
+
+    # Customer selection
+    ttk.Label(
+        formFrame,
+        text="Customer:"
+    ).grid(row=1, column=0, sticky="w", padx=5, pady=6)
+
+    customerCombo = ttk.Combobox(
+        formFrame,
+        values=list(customerMap.keys()),
+        state="readonly",
+        width=35
+    )
+
+    customerCombo.grid(
+        row=1, column=1, sticky="ew", padx=5, pady=6
+    )
+
+    # Project name
+    ttk.Label(
+        formFrame,
+        text="Project Name:"
+    ).grid(row=2, column=0, sticky="w", padx=5, pady=6)
+
+    projectEntry = ttk.Entry(formFrame, width=35)
+
+    projectEntry.grid(
+        row=2, column=1, sticky="ew", padx=5, pady=6
+    )
+
+    # Employee selection
+    ttk.Label(
+        formFrame,
+        text="Select Painter:"
+    ).grid(row=3, column=0, sticky="w", padx=5, pady=6)
+
+    employeeCombo = ttk.Combobox(
+        formFrame,
+        values=list(employeeMap.keys()),
+        state="readonly",
+        width=35
+    )
+
+    employeeCombo.grid(
+        row=3, column=1, sticky="ew", padx=5, pady=6
+    )
+
+    # Assigned painters table
+    assignedFrame = ttk.LabelFrame(
+        formFrame,
+        text="Assigned Painters",
+        padding=10
+    )
+
+    assignedFrame.grid(
+        row=5,
+        column=0,
+        columnspan=2,
+        sticky="ew",
+        padx=5,
+        pady=10
+    )
+
+    assignedFrame.columnconfigure(0, weight=1)
+
+    painterTable = ttk.Treeview(
+        assignedFrame,
+        columns=("id", "name", "position"),
+        show="headings",
+        height=4
+    )
+
+    painterHeadings = [
+        ("id", "Employee ID", 100),
+        ("name", "Employee Name", 200),
+        ("position", "Position", 150)
+    ]
+
+    for column, heading, width in painterHeadings:
+        painterTable.heading(column, text=heading)
+        painterTable.column(
+            column,
+            width=width,
+            anchor="center"
+        )
+
+    painterVertical = ttk.Scrollbar(
+        assignedFrame,
+        orient="vertical",
+        command=painterTable.yview
+    )
+
+    painterHorizontal = ttk.Scrollbar(
+        assignedFrame,
+        orient="horizontal",
+        command=painterTable.xview
+    )
+
+    painterTable.configure(
+        yscrollcommand=painterVertical.set,
+        xscrollcommand=painterHorizontal.set
+    )
+
+    painterTable.grid(
+        row=0, column=0, sticky="nsew"
+    )
+
+    painterVertical.grid(
+        row=0, column=1, sticky="ns"
+    )
+
+    painterHorizontal.grid(
+        row=1, column=0, sticky="ew"
+    )
+
+    painterCount = tk.StringVar()
+
+    ttk.Label(
+        assignedFrame,
+        textvariable=painterCount
+    ).grid(row=2, column=0, sticky="w", pady=5)
+
+    def refreshPainterTable():
+        for item in painterTable.get_children():
+            painterTable.delete(item)
+
+        for employee in assignedPainters:
+            painterTable.insert(
+                "",
+                "end",
+                iid=str(employee.employeeID),
+                values=(
+                    employee.employeeID,
+                    f"{employee.firstName} "
+                    f"{employee.lastName}",
+                    employee.position
+                )
+            )
+
+        painterCount.set(
+            f"Assigned painters: {len(assignedPainters)}"
+        )
+
+    def addPainter():
+        employee = employeeMap.get(employeeCombo.get())
+
+        if employee is None:
+            messagebox.showwarning(
+                "Painter Required",
+                "Please select an employee."
+            )
+            return
+
+        if any(
+            painter.employeeID == employee.employeeID
+            for painter in assignedPainters
+        ):
+            messagebox.showwarning(
+                "Duplicate Painter",
+                "This employee is already assigned."
+            )
+            return
+
+        assignedPainters.append(employee)
+        employeeCombo.set("")
+        refreshPainterTable()
+
+    def removePainter():
+        selected = painterTable.selection()
+
+        if not selected:
+            messagebox.showwarning(
+                "Selection Required",
+                "Please select a painter to remove."
+            )
+            return
+
+        selectedIDs = set(selected)
+
+        assignedPainters[:] = [
+            employee
+            for employee in assignedPainters
+            if str(employee.employeeID) not in selectedIDs
+        ]
+
+        refreshPainterTable()
+
+    painterButtonFrame = ttk.Frame(formFrame)
+
+    painterButtonFrame.grid(
+        row=4,
+        column=1,
+        sticky="w",
+        padx=5,
+        pady=5
+    )
+
+    ttk.Button(
+        painterButtonFrame,
+        text="Add Painter",
+        command=addPainter
+    ).pack(side="left", padx=(0, 5))
+
+    ttk.Button(
+        painterButtonFrame,
+        text="Remove Selected Painter",
+        command=removePainter
+    ).pack(side="left", padx=5)
+
+    # Project dates
+    ttk.Label(
+        formFrame,
+        text="Start Date (YYYY-MM-DD):"
+    ).grid(row=6, column=0, sticky="w", padx=5, pady=6)
+
+    startDateEntry = ttk.Entry(formFrame, width=35)
+
+    startDateEntry.grid(
+        row=6, column=1, sticky="ew", padx=5, pady=6
+    )
+
+    startDateEntry.insert(0, date.today().isoformat())
+
+    ttk.Label(
+        formFrame,
+        text="Completion Date (YYYY-MM-DD):"
+    ).grid(row=7, column=0, sticky="w", padx=5, pady=6)
+
+    completionDateEntry = ttk.Entry(formFrame, width=35)
+
+    completionDateEntry.grid(
+        row=7, column=1, sticky="ew", padx=5, pady=6
     )
 
     # Scheduled projects table
@@ -2654,10 +3698,12 @@ def showJobs():
 
     columns = (
         "id",
+        "customer",
         "project",
-        "painter",
+        "painters",
         "start",
-        "completion"
+        "completion",
+        "status"
     )
 
     jobTable = ttk.Treeview(
@@ -2668,19 +3714,22 @@ def showJobs():
     )
 
     headings = [
-        ("id", "Job ID", 70),
-        ("project", "Project Name", 180),
-        ("painter", "Painter", 140),
-        ("start", "Start Date", 110),
-        ("completion", "Completion Date", 120)
+        ("id", "Job ID", 65),
+        ("customer", "Customer", 130),
+        ("project", "Project Name", 150),
+        ("painters", "Assigned Painters", 160),
+        ("start", "Start Date", 100),
+        ("completion", "Completion Date", 110),
+        ("status", "Status", 95)
     ]
 
     for column, heading, width in headings:
         jobTable.heading(column, text=heading)
-
         jobTable.column(
             column,
             width=width,
+            minwidth=60,
+            stretch=False,
             anchor="center"
         )
 
@@ -2691,8 +3740,6 @@ def showJobs():
         textvariable=jobCount
     ).pack(side="bottom", anchor="w", pady=5)
 
-
-    # Horizontal scrollbar
     jobHorizontalScrollbar = ttk.Scrollbar(
         tableFrame,
         orient="horizontal",
@@ -2704,7 +3751,6 @@ def showJobs():
         fill="x"
     )
 
-    # Vertical scrollbar
     jobScrollbar = ttk.Scrollbar(
         tableFrame,
         orient="vertical",
@@ -2716,7 +3762,6 @@ def showJobs():
         fill="y"
     )
 
-    # Connect both scrollbars
     jobTable.configure(
         yscrollcommand=jobScrollbar.set,
         xscrollcommand=jobHorizontalScrollbar.set
@@ -2728,22 +3773,44 @@ def showJobs():
         expand=True
     )
 
+    jobTable.tag_configure(
+        "Completed",
+        foreground="#228B22"
+    )
+
+    jobTable.tag_configure(
+        "Upcoming",
+        foreground="#1565C0"
+    )
+
+    jobTable.tag_configure(
+        "In Progress",
+        foreground="#B36B00"
+    )
 
     def refreshJobTable():
         for item in jobTable.get_children():
             jobTable.delete(item)
 
         for job in scheduledJobs:
+            status = reports.getJobStatus(
+                job,
+                date.today()
+            )
+
             jobTable.insert(
                 "",
                 "end",
                 values=(
                     job.job_id,
+                    getJobCustomerName(job),
                     job.project_name,
-                    job.painter,
+                    getJobPainterNames(job),
                     job.start_date,
-                    job.completion_date
-                )
+                    job.completion_date,
+                    status
+                ),
+                tags=(status,)
             )
 
         jobCount.set(
@@ -2751,41 +3818,64 @@ def showJobs():
             f"{len(scheduledJobs)}"
         )
 
+    # Clear unfinished job scheduling form
+    def clearJobForm():
+        restoreEntryValue(
+            jobIDEntry,
+            str(nextJobID())
+        )
+
+        customerCombo.set("")
+        projectEntry.delete(0, tk.END)
+        employeeCombo.set("")
+
+        assignedPainters.clear()
+        refreshPainterTable()
+
+        restoreEntryValue(
+            startDateEntry,
+            date.today().isoformat()
+        )
+
+        completionDateEntry.delete(0, tk.END)
+
     def scheduleJob():
         try:
-            jobID = int(
-                entries["Job ID:"].get()
+            jobID = int(jobIDEntry.get())
+
+            customer = customerMap.get(
+                customerCombo.get()
             )
 
-            projectName = entries[
-                "Project Name:"
-            ].get().strip()
-
-            painter = entries[
-                "Painter:"
-            ].get().strip()
-
-            startDate = date.fromisoformat(
-                entries[
-                    "Start Date (YYYY-MM-DD):"
-                ].get().strip()
-            )
-
-            completionDate = date.fromisoformat(
-                entries[
-                    "Completion Date (YYYY-MM-DD):"
-                ].get().strip()
-            )
+            projectName = projectEntry.get().strip()
 
             if jobID <= 0:
                 raise ValueError(
                     "Job ID must be positive."
                 )
 
-            if not projectName or not painter:
+            if customer is None:
                 raise ValueError(
-                    "Please complete all fields."
+                    "Please select a customer."
                 )
+
+            if not projectName:
+                raise ValueError(
+                    "Please enter a project name."
+                )
+
+            if not assignedPainters:
+                raise ValueError(
+                    "Please assign at least one painter."
+                )
+
+            startDate = date.fromisoformat(
+                startDateEntry.get().strip()
+            )
+
+            completionDate = date.fromisoformat(
+                completionDateEntry.get().strip()
+            )
 
             if completionDate < startDate:
                 raise ValueError(
@@ -2801,35 +3891,30 @@ def showJobs():
                     "Job ID already exists."
                 )
 
-            # Use the existing PaintingJob class
-            newJob = jobModule.PaintingJob(
+            # Use Dianna's updated PaintingJob class
+            newJob = system.PaintingJob(
                 jobID,
                 projectName,
-                painter,
+                assignedPainters,
                 startDate.isoformat(),
-                completionDate.isoformat()
+                completionDate.isoformat(),
+                customer.customerID
             )
 
+            # Store the same job in customer history
+            # and the main scheduled jobs collection
+            customer.addJob(newJob)
             scheduledJobs.append(newJob)
 
             refreshJobTable()
 
-            for entry in entries.values():
-                entry.delete(0, tk.END)
-
-            entries["Job ID:"].insert(
-                0, str(nextJobID())
-            )
-
-            entries[
-                "Start Date (YYYY-MM-DD):"
-            ].insert(
-                0, date.today().isoformat()
-            )
+            # Reset form
+            clearJobForm()
 
             messagebox.showinfo(
                 "Success",
-                "Painting project scheduled successfully."
+                "Painting project scheduled successfully "
+                "and added to customer job history."
             )
 
         except ValueError as error:
@@ -2838,18 +3923,146 @@ def showJobs():
                 str(error)
             )
 
-    ttk.Button(
-        formFrame,
-        text="Schedule Project",
-        command=scheduleJob
-    ).grid(
-        row=len(fields),
+    # Job scheduling action buttons
+    jobActionFrame = ttk.Frame(formFrame)
+
+    jobActionFrame.grid(
+        row=8,
         column=0,
         columnspan=2,
         pady=15
     )
 
+    ttk.Button(
+        jobActionFrame,
+        text="Schedule Project",
+        command=scheduleJob
+    ).pack(
+        side="left",
+        padx=5
+    )
+
+    ttk.Button(
+        jobActionFrame,
+        text="Clear Form",
+        command=clearJobForm
+    ).pack(
+        side="left",
+        padx=5
+    )
+
+    if not customerMap or not employeeMap:
+        ttk.Label(
+            formFrame,
+            text=(
+                "Register customers in Customer Management "
+                "and employees in Estimate Management "
+                "before scheduling projects."
+            ),
+            wraplength=600
+        ).grid(
+            row=9,
+            column=0,
+            columnspan=2,
+            sticky="w",
+            padx=5,
+            pady=5
+        )
+
+    # Save unfinished job scheduling form
+    def saveJobPageState():
+        pageStates["jobs"] = {
+            "jobID": jobIDEntry.get(),
+
+            "customerID": (
+                customerCombo.get().split(" - ", 1)[0]
+            ),
+
+            "projectName": projectEntry.get(),
+
+            "employeeID": (
+                employeeCombo.get().split(" - ", 1)[0]
+            ),
+
+            "assignedPainterIDs": [
+                employee.employeeID
+                for employee in assignedPainters
+            ],
+
+            "startDate": startDateEntry.get(),
+
+            "completionDate": completionDateEntry.get()
+        }
+
+    # Restore unfinished job scheduling form
+    def restoreJobPageState():
+        state = pageStates.get("jobs")
+
+        if state is None:
+            return
+
+        # Restore project information
+        restoreEntryValue(
+            jobIDEntry,
+            state.get("jobID", str(nextJobID()))
+        )
+
+        restoreEntryValue(
+            projectEntry,
+            state.get("projectName", "")
+        )
+
+        # Restore customer selection by ID
+        customerID = state.get("customerID", "")
+
+        for option, customer in customerMap.items():
+            if str(customer.customerID) == customerID:
+                customerCombo.set(option)
+                break
+
+        # Restore employee selection by ID
+        employeeID = state.get("employeeID", "")
+
+        for option, employee in employeeMap.items():
+            if str(employee.employeeID) == employeeID:
+                employeeCombo.set(option)
+                break
+
+        # Restore assigned painters
+        savedPainterIDs = state.get(
+            "assignedPainterIDs", []
+        )
+
+        assignedPainters[:] = [
+            employee
+            for painterID in savedPainterIDs
+            for employee in system.employeeList
+            if employee.employeeID == painterID
+        ]
+
+        # Restore project dates
+        restoreEntryValue(
+            startDateEntry,
+            state.get(
+                "startDate",
+                date.today().isoformat()
+            )
+        )
+
+        restoreEntryValue(
+            completionDateEntry,
+            state.get("completionDate", "")
+        )
+
+    restoreJobPageState()
+
+    refreshPainterTable()
     refreshJobTable()
+
+    registerPageStateSaver(
+        saveJobPageState
+    )
+
     updateContentSize()
 
 
@@ -3070,6 +4283,18 @@ def showMaterials():
             f"{len(trackedMaterials)}"
         )
 
+    # Clear the add material form
+    def clearMaterialForm():
+        nameEntry.delete(0, tk.END)
+        quantityEntry.delete(0, tk.END)
+        costEntry.delete(0, tk.END)
+
+    # Clear unfinished material usage
+    def clearUsageForm():
+        usageEntry.delete(0, tk.END)
+
+        for item in materialTable.selection():
+            materialTable.selection_remove(item)
  
     # Add a new material
     def addMaterial():
@@ -3175,15 +4400,32 @@ def showMaterials():
                 str(error)
             )
 
-    ttk.Button(
-        formFrame,
-        text="Add Material",
-        command=addMaterial
-    ).grid(
+    # Material form action buttons
+    materialActionFrame = ttk.Frame(formFrame)
+
+    materialActionFrame.grid(
         row=3,
         column=0,
         columnspan=2,
         pady=15
+    )
+
+    ttk.Button(
+        materialActionFrame,
+        text="Add Material",
+        command=addMaterial
+    ).pack(
+        side="left",
+        padx=5
+    )
+
+    ttk.Button(
+        materialActionFrame,
+        text="Clear Form",
+        command=clearMaterialForm
+    ).pack(
+        side="left",
+        padx=5
     )
 
     ttk.Button(
@@ -3197,7 +4439,92 @@ def showMaterials():
         pady=5
     )
 
+    ttk.Button(
+        usageFrame,
+        text="Clear",
+        command=clearUsageForm
+    ).grid(
+        row=0,
+        column=3,
+        padx=5,
+        pady=5
+    )
+
+    # Save unfinished material forms
+    def saveMaterialPageState():
+        selected = materialTable.selection()
+        selectedMaterialName = None
+
+        if selected:
+            selectedIndex = int(selected[0])
+
+            if 0 <= selectedIndex < len(trackedMaterials):
+                selectedMaterialName = (
+                    trackedMaterials[selectedIndex].name
+                )
+
+        pageStates["materials"] = {
+            "name": nameEntry.get(),
+            "quantity": quantityEntry.get(),
+            "cost": costEntry.get(),
+            "usage": usageEntry.get(),
+            "selectedMaterialName": selectedMaterialName
+        }
+
+    # Restore unfinished material forms
+    def restoreMaterialPageState():
+        state = pageStates.get("materials")
+
+        if state is None:
+            return
+
+        restoreEntryValue(
+            nameEntry,
+            state.get("name", "")
+        )
+
+        restoreEntryValue(
+            quantityEntry,
+            state.get("quantity", "")
+        )
+
+        restoreEntryValue(
+            costEntry,
+            state.get("cost", "")
+        )
+
+        restoreEntryValue(
+            usageEntry,
+            state.get("usage", "")
+        )
+
+        # Restore selected inventory material
+        selectedMaterialName = state.get(
+            "selectedMaterialName"
+        )
+
+        if selectedMaterialName is not None:
+            for index, material in enumerate(
+                trackedMaterials
+            ):
+                if material.name == selectedMaterialName:
+                    itemID = str(index)
+
+                    if materialTable.exists(itemID):
+                        materialTable.selection_set(itemID)
+                        materialTable.focus(itemID)
+                        materialTable.see(itemID)
+
+                    break
+
     refreshMaterialTable()
+
+    restoreMaterialPageState()
+
+    registerPageStateSaver(
+        saveMaterialPageState
+    )
+
     updateContentSize()
 
 
@@ -3229,6 +4556,12 @@ def showReports():
         expand=True,
         padx=20,
         pady=10
+    )
+
+    reportNotebook.bind(
+        "<<NotebookTabChanged>>",
+        onReportTabChanged,
+        add="+"
     )
 
     completedFrame = ttk.Frame(
@@ -3430,7 +4763,7 @@ def showReports():
                         values=(
                             job.job_id,
                             job.project_name,
-                            job.painter,
+                            getJobPainterNames(job),
                             job.start_date,
                             job.completion_date,
                             status
@@ -3768,7 +5101,7 @@ def showReports():
     ).pack(pady=10)
 
     # Generate monthly revenue report
-    def refreshRevenueReport():
+    def refreshRevenueReport(showErrors=True):
         try:
             year = int(yearEntry.get().strip())
             month = monthCombo.current() + 1
@@ -3836,10 +5169,22 @@ def showReports():
             TypeError,
             InvalidOperation
         ) as error:
-            messagebox.showerror(
-                "Report Error",
-                str(error)
+
+            for label in revenueLabels.values():
+                label.config(text="--")
+
+            for item in paymentTable.get_children():
+                paymentTable.delete(item)
+
+            revenuePeriodLabel.config(
+                text="Enter a valid reporting period."
             )
+
+            if showErrors:
+                messagebox.showerror(
+                    "Report Error",
+                    str(error)
+                )
 
     ttk.Button(
         filterFrame,
@@ -4182,7 +5527,7 @@ def showReports():
             )
 
     # Generate profitability report
-    def refreshProfitReport():
+    def refreshProfitReport(showErrors=True):
         clearProfitReport()
 
         invoice = invoiceMap.get(
@@ -4194,10 +5539,11 @@ def showReports():
         )
 
         if invoice is None or estimate is None:
-            messagebox.showwarning(
-                "Missing Information",
-                "Please select a customer, invoice, and estimate."
-            )
+            if showErrors:
+                messagebox.showwarning(
+                    "Missing Information",
+                    "Please select a customer, invoice, and estimate."
+                )
             return
 
         try:
@@ -4260,10 +5606,12 @@ def showReports():
             TypeError,
             InvalidOperation
         ) as error:
-            messagebox.showerror(
-                "Report Error",
-                str(error)
-            )
+
+            if showErrors:
+                messagebox.showerror(
+                    "Report Error",
+                    str(error)
+                )
 
     # Selection events
     profitCustomerCombo.bind(
@@ -4293,13 +5641,155 @@ def showReports():
     )
 
     if customerMap:
-        profitCustomerCombo.current(0)
-        loadProfitRecords()
+        profitCustomerCombo.set("")
+        profitInvoiceCombo.set("")
+        profitEstimateCombo.set("")
     else:
         profitStatusLabel.config(
             text="No customers available",
             fg="#B7791F"
         )
+
+    # Save report page state
+    def saveReportPageState():
+
+        customer = customerMap.get(
+            profitCustomerCombo.get()
+        )
+
+        invoice = invoiceMap.get(
+            profitInvoiceCombo.get()
+        )
+
+        estimate = estimateMap.get(
+            profitEstimateCombo.get()
+        )
+
+        pageStates["reports"] = {
+            "selectedTab": reportNotebook.index(
+                reportNotebook.select()
+            ),
+
+            "month": monthCombo.get(),
+            "year": yearEntry.get(),
+
+            "customerID": (
+                customer.customerID
+                if customer is not None
+                else None
+            ),
+
+            "invoiceID": (
+                invoice.invoiceID
+                if invoice is not None
+                else None
+            ),
+
+            "estimateID": (
+                estimate.estimateID
+                if estimate is not None
+                else None
+            ),
+
+            "profitCalculated": (
+                profitStatusLabel.cget("text")
+                in (
+                    "Profitable",
+                    "Loss",
+                    "Break Even"
+                )
+            )
+        }
+
+    # Restore report page state
+    def restoreReportPageState():
+
+        state = pageStates.get("reports")
+
+        if state is None:
+            return
+
+        # Restore monthly revenue filters
+        savedMonth = state.get("month")
+
+        if savedMonth in months:
+            monthCombo.set(savedMonth)
+
+        restoreEntryValue(
+            yearEntry,
+            state.get(
+                "year",
+                str(currentDate.year)
+            )
+        )
+
+        # Recalculate using current invoice data
+        refreshRevenueReport(showErrors=False)
+
+        # Restore selected customer
+        savedCustomerID = state.get(
+            "customerID"
+        )
+
+        if savedCustomerID is not None:
+
+            for label, customer in customerMap.items():
+
+                if customer.customerID == savedCustomerID:
+                    profitCustomerCombo.set(label)
+                    loadProfitRecords()
+                    break
+
+        # Restore selected invoice
+        savedInvoiceID = state.get(
+            "invoiceID"
+        )
+
+        if savedInvoiceID is not None:
+
+            for label, invoice in invoiceMap.items():
+
+                if invoice.invoiceID == savedInvoiceID:
+                    profitInvoiceCombo.set(label)
+                    break
+
+        # Restore selected estimate
+        savedEstimateID = state.get(
+            "estimateID"
+        )
+
+        if savedEstimateID is not None:
+
+            for label, estimate in estimateMap.items():
+
+                if estimate.estimateID == savedEstimateID:
+                    profitEstimateCombo.set(label)
+                    break
+
+        # Restore previously calculated profitability
+        if (
+            state.get("profitCalculated", False)
+            and profitInvoiceCombo.get() in invoiceMap
+            and profitEstimateCombo.get() in estimateMap
+        ):
+            refreshProfitReport(showErrors=False)
+
+        # Restore selected report tab
+        selectedTab = state.get(
+            "selectedTab",
+            0
+        )
+
+        if 0 <= selectedTab < len(
+            reportNotebook.tabs()
+        ):
+            reportNotebook.select(selectedTab)
+
+    restoreReportPageState()
+
+    registerPageStateSaver(
+        saveReportPageState
+    )
 
     updateContentSize()
 
