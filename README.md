@@ -10,6 +10,14 @@ There are two ways to run the program.
 1. The default way is just to download this repository, use your favorite virtual environment for python, and in the terminal type in "python gui.py". This will automatically launch the user interface.
 2. The other way is to download this repository, use your favorite virtual environment for python, and in the terminal type in "python gui.py --demo". This will also automatically launch the user interface but this time with some generic data already pre-loaded in so you can test it.
 
+### How to run unit tests
+* Download this repository
+* Use your favorite virtual environment for python
+* In the terminal type in:
+```
+python -m unittest discover -v
+```
+* Expected result: 88 tests passed.
 
 ### What you can do in the program
 * Dashboard
@@ -51,6 +59,9 @@ This contains optional demonstration data used within the main GUI
 
 ### git1116.png
 A screenshot showing a successful usage of GitHub's collaboration features.
+
+### Group_3_Final_Project_Launch.docx
+A document containing our original project proposal
 
 ### gui.py
 The main GUI interface utilizes tkinter. It has the following main tabs:
