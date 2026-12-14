@@ -14,11 +14,11 @@ There are two ways to run the program.
 ### What you can do in the program
 * Dashboard
     * Inside the interface you will immediately see a Dashboard. This is a great spot to see an overview of how everything is running.
-* Customer Managemnet
+* Customer Management
     * In the next tab, you can add/update customer information, search for customers, and see a list of customers.
 * Estimate Management 
     * Next, you can choose which customer you would like to make an estimate for.
-    * Then you can either register a new employee or assign an already employed employee to the job. You can can also see the list of staff members assigned to this potential job. 
+    * Then you can either register a new employee or assign an already employed employee to the job. You can also see the list of staff members assigned to this potential job. 
     * Next, you can add/remove your materials for the project. Once you put in the total estimated hours for the job, you create an estimate.
 * Job Scheduling 
     * In this tab, you can enter the information of future jobs and see currently scheduled projects
@@ -26,9 +26,9 @@ There are two ways to run the program.
     * You can add materials, see current inventory, and record material usage. 
 * Invoice Generation
     * In this tab you can select a customer, calculate sales tax, generate an invoice and see a list of previous invoices and their current payment status.
-    * You can also update their payment statu and view the invoice.
+    * You can also update their payment status and view the invoice.
 * Generate Reports
-    * Completed Jobs- This shows a list of completed jobs. You can refresh report to update this page.
+    * Completed Jobs- This shows a list of completed jobs. You can "refresh report" to update this page.
     * Upcoming Jobs- This shows a report of the projects scheduled to start after today's date. (Does not include jobs starting today because those are in-progress)
     * Monthly Revenue- This shows monthly billed revenue, sales tax, and invoice payment statistics.
     * Project Profitability- This compares the billed revenue with estimated labor and material costs.
@@ -38,10 +38,10 @@ There are two ways to run the program.
 ## Included Files In This Repository
 
 ### #Implement Job Scheduling.py
-A python program that contains the base classes for PaintingJob and Material and goes through potential ways to make and dispaly a job, track materials, and monitor current inventory levels.
+A python program that contains the base classes for PaintingJob and Material and goes through potential ways to make and display a job, track materials, and monitor current inventory levels.
 
 ### abc_painting_contractors_system.py
-A text-based system that our GUI runs off of that that contains Customer Manaegement, Invoice Generation, and Estimate Management. 
+A text-based system that our GUI runs off of that contains Customer Management, Invoice Generation, and Estimate Management. 
 
 ### ABCPAINTING
 A file made to test the fork/pull feature on GitHub.
@@ -50,13 +50,13 @@ A file made to test the fork/pull feature on GitHub.
 This contains optional demonstration data used within the main GUI
 
 ### git1116.png
-A screenshot showing that a successful usage of GitHub's collaboration features.
+A screenshot showing a successful usage of GitHub's collaboration features.
 
 ### gui.py
-The main GUI interface utilizing tkinter. It has the following main tabs:
+The main GUI interface utilizes tkinter. It has the following main tabs:
 * Dashboard
 * Customer Management
-* Estimate Managemnet
+* Estimate Management
 * Job Scheduling
 * Materials Tracking
 * Invoice Generation
@@ -68,14 +68,26 @@ A file made to test the fork/pull feature on GitHub.
 ### README.md
 This is what you're currently reading!
 
+### Report of results with sample output.docx
+Documentation containing results with sample output for each of the different tabs in the user interface.
+
 ### reports.py
-Generates reports for for things like Job Status, Completed Jobs, Upcoming Jobs, In progress Jobss, Monthly Revenue, and Project Profitability.
+Generates reports for for things like Job Status, Completed Jobs, Upcoming Jobs, In progress Jobs, Monthly Revenue, and Project Profitability.
 
 ### test_invoice.py 
 Unit Tests for Invoice Generation
 
+### test_job_history.py
+Unit Tests for storing job history.
+
 ### test_reports.py
 Unit Tests for Job, Revenue, and Profitability Reports
+
+### UML class diagrams.drawio(with job history).drawio
+A copy of the UML class diagram but in its draw.io formatting
+
+### UML class diagrams.drawio(with job history).drawio.png
+A copy of the UML class diagram but saved as a PNG
 
 ## Made by
 * Dianna Dohm
